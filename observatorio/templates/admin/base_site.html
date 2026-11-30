@@ -1,0 +1,1 @@
+{% extends 'admin/base.html' %}{% block branding %}<a href="/admin/">Administración deportiva</a>{% endblock %}{% block nav-global %}{% if user.is_superuser %}<a href="/operations/">Importaciones y publicación</a>{% endif %}{% endblock %}

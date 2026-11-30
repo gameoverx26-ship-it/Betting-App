@@ -1,0 +1,12 @@
+#!/bin/sh
+# Ejecutar con las variables del servicio y en el directorio del proyecto.
+set -eu
+umask 077
+dir=${AUDIT_DIRECTORY:?Configura el directorio privado de firmas}
+day=$(date -u -d yesterday +%F)
+tmp=$(mktemp "$dir/.seal.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+.venv/bin/python manage.py sports seal "$day" > "$tmp"
+if ! ln "$tmp" "$dir/$day.json"; then
+    .venv/bin/python manage.py sports verify "$dir/$day.json"
+fi
