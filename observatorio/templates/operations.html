@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block main %}<h1>Operaciones de datos</h1><form method="post">{% csrf_token %}{{ form.as_p }}<button>Ejecutar</button></form>{% if result != None %}<section><h2>Resultado</h2><pre>{{ result }}</pre></section>{% endif %}{% endblock %}

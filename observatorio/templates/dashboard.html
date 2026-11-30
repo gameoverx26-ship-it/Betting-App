@@ -1,0 +1,19 @@
+{% extends 'base.html' %}{% block main %}
+{% if subscriber %}<h1>Calendarios e informes</h1>{% else %}<h1>Historial deportivo</h1><section><h2>Muestra de informe</h2><p>Ejemplo ficticio · Norte 0–0 Sur. Ambos equipos terminaron el tiempo reglamentario sin marcar. El encuentro cuenta como empate en las estadísticas de la competición.</p><p>Suscripción · {{ price }}</p></section>{% endif %}
+<div id="data" aria-live="polite">Cargando…</div>
+<script>
+const root=document.getElementById('data');
+function element(parent,tag,text){const node=document.createElement(tag);node.textContent=text;parent.appendChild(node);return node}
+function section(title){const box=element(root,'section','');element(box,'h2',title);return box}
+const labels={home:'local',away:'visitante',draw:'empate'};
+function details(box, label, obj){const fold=element(box,'details','');element(fold,'summary',label);element(fold,'pre',JSON.stringify(obj,null,2))}
+fetch("{% if subscriber %}/api/reports/{% else %}/api/public/{% endif %}").then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{
+ root.replaceChildren();
+ if(d.competiciones){if(!Object.keys(d.competiciones).length)element(root,'p','Todavía no hay competiciones verificadas.');
+ for(const c of Object.values(d.competiciones)){const s=section(c.nombre);element(s,'p',c.finalizados+' finalizados · '+c.victorias_locales+' victorias locales · '+c.empates+' empates');
+ for(const e of c.calendario){const a=element(s,'article',e.start+' · '+e.home+' — '+e.away+' · '+e.estado);if(e.marcador)element(a,'strong',' '+e.marcador.join('–'));if(e.parciales?.length)element(a,'p',e.parciales.map(x=>x.join('–')).join(' / '));if(e.previa)details(a,'Forma en los últimos cinco encuentros',e.previa)}}}
+ else{const h=section('Pronósticos publicados');if(!d.historial.length)element(h,'p','Aún no hay pronósticos publicados.');for(const f of d.historial){const a=element(h,'article',f.local+' — '+f.visitante+' · '+(labels[f.resultado]||'Pendiente'));details(a,'Consultar registro',f)}
+ const m=section('Rendimiento por competición');if(!Object.keys(d.métricas).length)element(m,'p','Pendiente de validación.');for(const [code,v] of Object.entries(d.métricas))details(m,code+' · '+v.n+' pronósticos evaluados',v);
+ const c=section('Correcciones');if(!d.correcciones.length)element(c,'p','Sin correcciones publicadas.');for(const r of d.correcciones)details(c,r.encuentro+' · '+r.fecha,r)}
+}).catch(()=>root.textContent='No se pudo cargar el informe. Actualiza la página para reintentar.');
+</script>{% endblock %}

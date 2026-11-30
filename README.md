@@ -1,233 +1,68 @@
+# Observatorio deportivo
 
-# Predictor de Partidos de Fútbol
+Aplicación Django para consultar resultados, publicar pronósticos deportivos verificables y revisar su historial. El catálogo incluye Premier League (PL), La Liga (PD), Bundesliga (BL1), Serie A (SA), Ligue 1 (FL1), NBA, individuales ATP 250 y WTT. Al comenzar todas las competiciones están pendientes de validación.
 
-> Herramienta de análisis y predicción de partidos combinando datos en tiempo real con inteligencia artificial local.
+## Piloto local
 
----
-
-## Descripción General
-
-**Betting App** obtiene estadísticas reales de la API [football-data.org](https://www.football-data.org/) y las procesa con el modelo de lenguaje **llama3.2** corriendo localmente a través de **Ollama**, generando predicciones de resultado, marcador esperado, probabilidades y análisis detallado por partido.
-
-El proyecto tiene dos fases de desarrollo:
-
-| Fase | Archivo | Estado |
-|------|---------|--------|
-| **Beta** | `betbot.py` | ✅ Estable — Herramienta CLI |
-| **Alpha** | `betbot_Alpha.py` | ⚠️ En desarrollo — Interfaz Web con errores conocidos |
-
----
-
-## Requisitos previos
-
-Antes de ejecutar cualquier versión, asegúrate de tener instalado lo siguiente:
-
-- Python 3.8 o superior
-- [Ollama](https://ollama.com/) instalado y corriendo (`ollama serve`)
-- El modelo `llama3.2` descargado (`ollama pull llama3.2`)
-- Una API Key gratuita de [football-data.org](https://www.football-data.org/client/register)
-
-### Instalación de dependencias Python
+Requiere Python 3.12. Desde la raíz del repositorio:
 
 ```bash
-pip install requests ollama flask
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+export APP_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
 ```
 
----
+Guarda el secreto de forma persistente en el gestor de secretos del servicio. Configura `SUBSCRIPTION_PRICE` con la tarifa y moneda aprobadas. El sitio muestra una indicación de precio pendiente mientras falta esa configuración.
 
----
+Abre la [vista pública](http://localhost:8000/), el [panel de suscripción](http://localhost:8000/panel/) o la [administración](http://localhost:8000/admin/). En **Usuarios**, asigna el permiso **Consultar informes de suscripción** al abonado o a su grupo. El alta de suscripciones es manual. Los superusuarios tienen acceso al formulario de [operaciones de datos](http://localhost:8000/operations/). Las vistas consultan `/api/public/` y `/api/reports/` en el servidor.
 
-# 📟 FASE BETA — Herramienta CLI (`betbot.py`)
+## Importación
 
-## ¿Qué hace?
+Para fútbol, configura una credencial nueva en `FOOTBALL_DATA_TOKEN`. Obtén el calendario mediante `python manage.py sports football PL 2025`. El segundo argumento identifica el año inicial de la temporada. Las capturas de red reciben la hora real de importación.
 
-La fase Beta es la versión **estable y completamente funcional** del proyecto. Corre en la terminal e implementa el flujo completo de análisis:
+Para baloncesto, tenis y tenis de mesa, configura `SPORTRADAR_API_KEY`, `SPORTRADAR_ACCESS` (trial o production) y el ID de competición autorizado en `SPORTRADAR_NBA_ID`, `SPORTRADAR_ATP250_ID` o `SPORTRADAR_WTT_ID`. Verifica con el proveedor el torneo, la modalidad individual, el histórico y el derecho de redistribución. Ejecuta `python manage.py sports sportradar WTT sr:season:NNNN` sustituyendo el identificador por el de la temporada contratada. El adaptador verifica la competición de cada encuentro y descarga los resúmenes por páginas. Los emparejamientos todavía sin participantes identificados se incorporan en una actualización posterior.
 
-1. Busca los equipos ingresados en todas las ligas disponibles
-2. Obtiene los últimos 5 partidos de cada equipo
-3. Calcula promedios de goles, forma reciente y balance V/E/D
-4. Consulta el historial directo entre ambos equipos (H2H)
-5. Verifica si hay un partido en vivo entre ellos
-6. Muestra los próximos enfrentamientos programados
-7. Envía todos los datos a **Ollama (llama3.2)** para generar la predicción
-8. Muestra el resultado con probabilidades, marcador esperado y análisis
+Referencias de los proveedores: [football-data.org](https://docs.football-data.org/general/v4/match.html), [baloncesto](https://developer.sportradar.com/basketball/reference/global-basketball-season-summaries), [tenis](https://developer.sportradar.com/tennis/reference/season-summaries) y [tenis de mesa](https://developer.sportradar.com/table-tennis/reference/season-summaries).
 
-## Ligas soportadas
+También se pueden cargar exportaciones JSON de resultados autorizados. Usa un ID de partido común en la importación del proveedor y en el acta oficial. Conserva los IDs estables de los participantes al homologar las fuentes. Ejemplo ficticio:
 
-| Código | Liga |
-|--------|------|
-| `CL` | Champions League |
-| `PL` | Premier League |
-| `PD` | La Liga |
-| `BL1` | Bundesliga |
-| `SA` | Serie A |
-| `FL1` | Ligue 1 |
-| `CLI` | Copa Libertadores |
-| `EC` | Eurocopa |
-
-## Cómo ejecutar (Beta)
-
-### 1. Configura tu API Key
-
-Abre `betbot.py` y reemplaza la línea 7:
-
-```python
-API_KEY = "tu_api_key_aqui"
+```json
+[{"id":"demo-1","home_id":"team-a","away_id":"team-b","home":"Norte","away":"Sur","start":"2025-04-01T18:00:00Z","ended":"2025-04-01T19:55:00Z","status":"final","score":[0,0],"parts":[]}]
 ```
-
-### 2. Asegúrate de que Ollama esté corriendo
 
 ```bash
-ollama serve
+python manage.py sports import PL licensed partidos.json
+python manage.py sports import PL official actas.json
+python manage.py sports import PL correction correccion.json --reason "Acta revisada, referencia 123"
 ```
 
-En otra terminal (si aún no tienes el modelo):
+Cada carga se confirma en una sola transacción. `captured` representa la hora documentada de captura original de una exportación. Si falta, se utiliza la hora actual. La hora de incorporación al sistema siempre se registra por separado. Un marcador pendiente se expresa con `null`. Estados admitidos: scheduled, live, postponed, cancelled, final, incomplete, retired y walkover. En NBA los cuatro primeros pares de `parts` corresponden a los cuartos y los siguientes a prórrogas. En ATP y WTT representan respectivamente sets y juegos. Una discrepancia de ganador deja el marcador público pendiente hasta su resolución. El administrador puede consultar todas las versiones.
+
+## Activación y pronósticos
+
+1. En la administración, documenta en la competición la referencia de licencia. En ATP y WTT, registra el torneo individual validado. Importa las actas del organizador con la hora real de finalización y las observaciones independientes del proveedor.
+2. Prepara un manifiesto JSON con `start` (inicio UTC de la ventana), `official_ids` (lista completa de IDs oficiales de encuentros completados durante 28 días) y `reference` (identificación del calendario oficial). Ejecuta `python manage.py sports activate PL manifiesto.json`. La validación exige actividad en las cuatro semanas, correspondencia del listado, ganadores conciliados y resultado correcto disponible en 24 horas para al menos el 99 %. El piloto PL precede a las otras activaciones. Un torneo corto necesita datos que satisfagan ese mismo criterio para activarse.
+3. Ejecuta `python manage.py sports evaluate PL`. El reparto cronológico aproximado es 60/20/20. El sistema exige al menos 100 encuentros finalizados, 20 observaciones previas por pronóstico evaluado y 10 ejemplos evaluables en cada tramo de validación y prueba. Solo usa revisiones que ya estaban registradas antes del inicio pronosticado. Una importación retrospectiva por sí sola aporta estadísticas descriptivas. La validación selecciona el suavizado de Poisson o el factor de actualización Elo. La prueba reservada compara la configuración elegida con frecuencias suavizadas por competición.
+4. Usa `python manage.py sports publish PL ID_DEL_PARTIDO` antes del inicio. El sistema exige competición activa y evaluación aprobada. El registro público conserva la hora, el encuentro original, el corte de datos, la versión y las probabilidades. La cobertura publicada divide pronósticos evaluables por encuentros finalizados evaluables. Los casos pendientes siguen en el historial.
+
+En el formulario administrativo, `football` y `sportradar` reciben un objeto con `season`, `import` recibe `source` y `rows`, `correction` recibe `rows` y `reason`, `activate` recibe el manifiesto, `evaluate` recibe un objeto vacío y `publish` recibe el ID canónico en `id`.
+
+## Operación privada y recuperación
+
+Revoca la clave antigua **en la cuenta del proveedor** y genera una nueva antes de hacer importaciones reales. Las versiones históricas de Git pueden contener la anterior. Configura la visibilidad privada y los permisos de colaboradores en el alojamiento del repositorio. Protege las copias y firmas con controles de acceso independientes.
+
+Para PostgreSQL, usa las variables estándar `PGDATABASE`, `PGHOST`, `PGPORT`, `PGUSER` y el mecanismo de autenticación del servidor. Ejecuta las migraciones sobre esa base. En producción sirve `observatorio.wsgi:application` con un servidor WSGI tras HTTPS, configura `APP_HOSTS` y `HTTPS_ONLY=1`, ejecuta `collectstatic` y sirve únicamente los archivos estáticos recopilados. Protege los intentos de inicio de sesión con límites en el proxy. Configura TLS con el esquema original disponible para Django.
+
+Genera una clave independiente en `AUDIT_SIGNING_KEY`. Ejecuta `ops/daily-audit` diariamente después de medianoche UTC, con el entorno del servicio cargado, el directorio de trabajo en la raíz del proyecto y `AUDIT_DIRECTORY` apuntando a un directorio privado existente. El proceso guarda una firma HMAC-SHA256 por día cerrado sobre revisiones, pronósticos, evaluaciones y actividad administrativa. Archiva los resúmenes en almacenamiento con versiones y acceso independiente. Para comprobar uno contra la base restaurada usa `python manage.py sports verify ruta/AAAA-MM-DD.json`.
 
 ```bash
-ollama pull llama3.2
+python manage.py backup /directorio/privado/piloto.backup
 ```
 
-### 3. Ejecuta el script
+Para ensayar una restauración SQLite, copia ese archivo a una ruta nueva, apunta `SQLITE_PATH` a ella y comprueba una firma histórica. Para PostgreSQL, crea una base vacía separada y ejecuta `pg_restore --exit-on-error -d BASE_DE_ENSAYO /directorio/privado/piloto.backup`. Apunta el servicio de ensayo a la copia y verifica las firmas y los informes.
 
-```bash
-python betbot.py
-```
-
-### 4. Ingresa los equipos cuando se solicite
-
-```
-Equipo LOCAL:     Arsenal
-Equipo VISITANTE: Chelsea
-```
-
-> Los nombres pueden estar en español o inglés. Si hay varios resultados, el programa te pedirá que elijas.
-
-## Ejemplo de salida
-
-```
-Últimos 5 partidos - ARSENAL
-────────────────────────────────────────────────────────────────────
-  FECHA        RIVAL                  COND    RES   GF  GC  COMPETICION
-────────────────────────────────────────────────────────────────────
-  2024-05-01   Chelsea                LOCAL   V      2   0  Premier League
-  ...
-
-PREDICCIÓN - ARSENAL vs CHELSEA
-================================================================
-Resultado probable:  ARSENAL
-Marcador esperado:   Arsenal 2 - 1 Chelsea
-Confianza:           ALTA
-
-Victoria Arsenal     65.0%  ####################........
-Empate               20.0%  ######......................
-Victoria Chelsea     15.0%  ####........................
-```
-
-## Notas importantes (Beta)
-
-- La API gratuita tiene un límite de requests. El script aplica delays automáticos (`time.sleep`) para evitar errores 429.
-- Si ves `Error HTTP 403`, tu API Key no tiene permisos para esa liga en el plan gratuito.
-- Si Ollama no responde, verifica que esté activo con `ollama serve`.
-
----
-
----
-
-# 🌐 FASE ALPHA — Interfaz Web (`betbot_Alpha.py`)
-
-## ¿Qué agrega respecto a la Beta?
-
-La fase Alpha expande el análisis con datos adicionales y lo presenta en una interfaz web:
-
-- **Posición en tabla** de cada equipo en su liga
-- **Goleadores** del equipo en la liga actual
-- Estadísticas separadas como **local** y como **visitante**
-- Porcentaje de partidos con **ambos equipos anotando**
-- Porcentaje de partidos con **más de 2.5 goles**
-- **Racha actual** del equipo (ej: 3 victorias seguidas)
-- **Recomendaciones de apuesta** generadas por IA: 1X2, ambos anotan, total de goles, apuesta más segura
-- **Interfaz web** en tiempo real con actualizaciones por streaming (SSE)
-
-## Arquitectura
-
-```
-betbot_Alpha.py  →  Flask (servidor Python)
-     ↕
-index.html       →  Frontend en el navegador
-     ↕
-football-data.org API  +  Ollama (llama3.2)
-```
-
-## Cómo ejecutar (Alpha)
-
-### 1. Configura tu API Key en `betbot_Alpha.py`
-
-```python
-API_KEY = "tu_api_key_aqui"
-```
-
-### 2. Coloca `index.html` en la carpeta `templates/`
-
-Flask requiere que los archivos HTML estén dentro de una carpeta llamada `templates` en el mismo directorio del script:
-
-```
-tu_proyecto/
-├── betbot_Alpha.py
-└── templates/
-    └── index.html
-```
-
-### 3. Inicia el servidor
-
-```bash
-python betbot_Alpha.py
-```
-
-### 4. Abre el navegador en
-
-```
-http://localhost:5000
-```
-
----
-
-## ⚠️ Estado actual — Errores conocidos en la fase Alpha
-
-> **La interfaz web de la fase Alpha presenta errores en la integración con Flask que impiden su correcto funcionamiento. Esta sección se encuentra actualmente en proceso de solución.**
-
-Los problemas identificados afectan principalmente la capa de comunicación entre el frontend (`index.html`) y el backend Flask (`betbot_Alpha.py`), específicamente en el manejo del streaming de eventos (Server-Sent Events / SSE) y el renderizado dinámico de los resultados en la interfaz.
-
-**Se está trabajando en una corrección** que garantice:
-
-- El flujo correcto de datos entre el servidor y el navegador
-- El renderizado apropiado de estadísticas, tablas y predicciones en la UI
-- La estabilidad del endpoint `/analizar` bajo distintos navegadores
-
-Mientras tanto, se recomienda usar la **Fase Beta (CLI)** para obtener resultados completos y confiables.
-
----
-
----
-
-## Estructura del proyecto
-
-```
-match-oracle/
-├── betbot.py            # Fase Beta — CLI estable
-├── betbot_Alpha.py      # Fase Alpha — Web Flask (en desarrollo)
-├── betbot2.py           # Versión alternativa / experimental
-└── templates/
-    └── index.html       # Frontend para la fase Alpha
-```
-
----
-
-## Créditos y recursos
-
-- API de datos: [football-data.org](https://www.football-data.org/)
-- Modelo de IA: [Ollama](https://ollama.com/) + [llama3.2](https://ollama.com/library/llama3.2)
-- Desarrollado en Python 3
-
----
-
-*Documentación generada para Match Oracle — Proyecto en desarrollo activo.*
+Ejecuta las pruebas con `python manage.py test`. Usan datos sintéticos y no requieren servicios deportivos externos.
